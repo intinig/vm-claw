@@ -176,6 +176,8 @@ The cutover from Tart (about 6 minutes of downtime) ran as admin: the old VM's `
 
   On 2026.10.10 a clean lint still leaves doctor-only warnings that are not faults: each agent database "still requires its existing native owner" (doctor cannot take that path inside its own maintenance scope), `skill-workshop-tool-policy` cannot verify the tool authority of agent `main`, codex "uses OpenClaw APIs that retire on Oct 1, 2026", the completion cache (the CLI cannot register codex), the gateway unit's unrecognized `Wants`/`After` (the Xvfb drop-in), and `/Users/admin` backup scratch it cannot read.
 
+  On 2026.12.2 (from 2026.10.10): 2026.12 rejects `agents.defaults.heartbeat`, and the loop converts it into an ordinary automation (`heartbeat-main`) before retiring the key. Session repair stops with `EACCES: … lstat [redacted-path]` on stale admin-era paths in the bot's state (#10): run the loop with admin's home at `711` (`host/claw.sh shell -- chmod 711 /Users/admin`) and set it back to `700` before starting the gateway. The memory index's chunking changed, which pauses vector search until `openclaw memory status --index --agent main` rebuilds it (offline, after the loop). Managed browsers run headless by default, so the display drop-in also sets `OPENCLAW_BROWSER_HEADLESS=0` ("Browser"). The lint then leaves one finding, `core/doctor/memory-provenance` (#11).
+
   After a rollback of the switch, acceptance run as admin (`host/claw.sh shell --`) FAILs exactly one item, "privilege: the bot account cannot become root or touch the firewall", by design: admin has passwordless sudo. Expect that one and nothing else.
 
   `tests/stack-check.sh` and the acceptance "update status" item pass at or above the pin.
