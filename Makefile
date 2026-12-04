@@ -12,6 +12,7 @@ unit:
 	@bash migrate/import.test.sh
 	@bash migrate/home-roots.test.sh
 	@python3 migrate/state-paths.test.py
+	@python3 migrate/session-paths.test.py
 	@bash migrate/rehome.test.sh
 	@bash ops/backup/backup.test.sh
 	@bash host/install.test.sh

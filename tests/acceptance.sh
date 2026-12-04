@@ -338,6 +338,15 @@ check_browser_display() {
   matches '^headless: false' "the managed browser would run headless: is DISPLAY set by the gateway's drop-in openclaw-gateway.service.d/browser-display.conf?"
 }
 
+# From 2026.12 agent exec runs in its own cgroup only when the gateway unit delegates one with a `gateway` subgroup.
+# `openclaw gateway install` writes both; a unit from an older install has neither, and an upgrade does not rewrite it.
+check_exec_isolation() {
+  produce systemctl --user show openclaw-gateway.service -p Delegate -p DelegateSubgroup || return 1
+  local fix="rewrite the unit: openclaw gateway install --runtime-path /usr/bin/node --force (README Upgrades)"
+  matches '^Delegate=yes$' "the gateway unit does not delegate its cgroup; $fix" || return 1
+  matches '^DelegateSubgroup=gateway$' "the gateway unit has no gateway subgroup; $fix"
+}
+
 # timeout: an unanswered ssh prompt or a black-holed network must not hang the whole run.
 check_vault() {
   produce timeout 60 git -C "$HOME/brain/vault" ls-remote origin HEAD || return 1
@@ -377,6 +386,7 @@ item "listener guard refuses --now without --dry-run" check_guard_refuses
 item "gateway log dir belongs to the bot account (the guard reads it)" check_gateway_log
 item "memory index paths are under this home" check_memory_paths
 item "managed browser has a display (headed, not the headless fallback)" check_browser_display
+item "gateway unit delegates its cgroup (agent exec isolation)" check_exec_isolation
 item "vault remote reachable with deploy key" check_vault
 # The probe sessions go whatever the probes did (item never stops at a FAIL); the EXIT trap covers an early end.
 delete_probe_sessions
