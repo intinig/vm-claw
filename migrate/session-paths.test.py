@@ -155,6 +155,55 @@ class SessionPathsTest(unittest.TestCase):
         r = self.run_script("plan", "--old", OLD, "--new", self.new, "--state", self.state)
         self.assertIn("main: session_nodes.entry_json: 0 row(s), 0 value(s)", r.stdout)
 
+    def runs(self, files):
+        d = os.path.join(self.state, "session-sqlite-migration-runs")
+        os.makedirs(d, exist_ok=True)
+        for name, text in files.items():
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+        return d
+
+    def old_manifest(self, home=OLD):
+        return js({"runId": MARK, "targets": [{"storePath": home + "/.openclaw/agents/main/sessions/sessions.json",
+                                               "sqlitePath": home + "/.openclaw/agents/main/agent/openclaw-agent.sqlite"}]})
+
+    def test_apply_sets_aside_run_manifests_that_name_the_old_home(self):
+        files = {"session-sqlite-1-a.json": self.old_manifest(),
+                 "session-sqlite-1-a.failure.json": js({"runId": "session-sqlite-1-a"}),
+                 "session-sqlite-1-a.failure.md": "# failed\n",
+                 "startup-migration-b.json": js({"targets": [{"sqlitePath": self.state + "/agents/main/x.sqlite"}]}),
+                 "session-sqlite-2-c.json": self.old_manifest("/Users/administrator")}
+        d = self.runs(files)
+        r = self.run_script("apply", "--old", OLD, "--new", self.new, "--state", self.state)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(os.listdir(d)), ["session-sqlite-2-c.json", "startup-migration-b.json"])
+        aside = glob.glob(os.path.join(self.state, "backups", "session-sqlite-migration-runs-pre-session-paths-*"))
+        self.assertEqual(len(aside), 1)
+        self.assertEqual(oct(os.stat(aside[0]).st_mode & 0o777), "0o700")
+        moved = sorted(os.listdir(aside[0]))
+        self.assertEqual(moved, ["session-sqlite-1-a.failure.json", "session-sqlite-1-a.failure.md", "session-sqlite-1-a.json"])
+        for name in moved:
+            with open(os.path.join(aside[0], name)) as f:
+                self.assertEqual(f.read(), files[name])
+        self.assertIn("session-sqlite-migration-runs: 1 manifest(s) name the old home (3 file(s) with failure reports)",
+                      r.stdout)
+
+    def test_plan_counts_old_home_manifests_and_moves_nothing(self):
+        d = self.runs({"session-sqlite-1-a.json": self.old_manifest()})
+        r = self.run_script("plan", "--old", OLD, "--new", self.new, "--state", self.state)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("session-sqlite-migration-runs: 1 manifest(s) name the old home (1 file(s) with failure reports)",
+                      r.stdout)
+        self.assertEqual(os.listdir(d), ["session-sqlite-1-a.json"])
+        self.assertFalse(os.path.exists(os.path.join(self.state, "backups")))
+
+    def test_a_second_apply_finds_no_manifests(self):
+        self.runs({"session-sqlite-1-a.json": self.old_manifest()})
+        self.assertEqual(self.run_script("apply", "--old", OLD, "--new", self.new, "--state", self.state).returncode, 0)
+        r = self.run_script("apply", "--old", OLD, "--new", self.new, "--state", self.state)
+        self.assertIn("session-sqlite-migration-runs: 0 manifest(s) name the old home", r.stdout)
+        self.assertEqual(len(glob.glob(os.path.join(self.state, "backups", "*"))), 1)
+
     def test_refuses_a_state_dir_without_agent_databases(self):
         empty = os.path.join(self.tmp, "empty")
         os.makedirs(empty)

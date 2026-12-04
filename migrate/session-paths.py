@@ -15,6 +15,12 @@ starts with OLD/.openclaw/ becomes NEW/.openclaw…; everything else in the row 
 textual and anchored at the value's opening quote, then checked against a parsed rewrite). History tables
 (transcripts and the rest) stay as they are. Run it with the gateway stopped.
 
+The session-store imports done in the old home left run manifests in DIR/session-sqlite-migration-runs that name
+OLD/.openclaw paths, and 2026.12 doctor stats them: EACCES there is what stops its session repair. apply moves each
+such manifest, with its <run>.failure.json/.md reports, to DIR/backups/session-sqlite-migration-runs-pre-session-paths-
+<ts>/. They are set aside, not rewritten: their file identities (device, inode) are the old machine's, so rehomed paths
+would show doctor archives that no longer match them; set aside, doctor sees what it saw when OLD was absent.
+
 Exit 0 on success, 1 on a refusal, 2 on a usage error. Prints agent ids, table.column names and counts: never a row
 value. Python 3.9+, standard library only.
 """
@@ -29,6 +35,7 @@ import time
 
 COLUMNS = (("session_nodes", "entry_json", "session_key"),
            ("session_entry_snapshots", "value_json", "session_key, field"))
+RUNS = "session-sqlite-migration-runs"
 
 
 def rewrite_value(v, old, new):
@@ -78,6 +85,24 @@ def plan_db(con, old, new):
     return changes, counts
 
 
+def old_home_manifests(runs, old):
+    """Each run manifest that names OLD/.openclaw as a JSON value, as [manifest, its failure reports...]."""
+    if not os.path.isdir(runs):
+        return []
+    value = re.compile(rb'(?<!\\)"' + re.escape(old.encode()) + rb'(?=[/"])')
+    sets = []
+    for name in sorted(os.listdir(runs)):
+        if not name.endswith(".json") or name.endswith(".failure.json"):
+            continue
+        with open(os.path.join(runs, name), "rb") as f:
+            if not value.search(f.read()):
+                continue
+        stem = name[:-len(".json")]
+        sets.append([name] + [c for c in (stem + ".failure.json", stem + ".failure.md")
+                              if os.path.exists(os.path.join(runs, c))])
+    return sets
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="session-paths.py")
     ap.add_argument("mode", choices=("plan", "apply"))
@@ -113,6 +138,18 @@ def main(argv):
             print(f"{agent}: applied; backup {os.path.basename(db)}.pre-session-paths-{stamp}.bak")
         finally:
             con.close()
+    runs = os.path.join(state, RUNS)
+    sets = old_home_manifests(runs, old)
+    files = [name for s in sets for name in s]
+    print(f"{RUNS}: {len(sets)} manifest(s) name the old home"
+          + (f" ({len(files)} file(s) with failure reports)" if sets else ""))
+    if a.mode == "apply" and sets:
+        aside = os.path.join(state, "backups", f"{RUNS}-pre-session-paths-{stamp}")
+        os.makedirs(aside)
+        os.chmod(aside, 0o700)
+        for name in files:
+            os.rename(os.path.join(runs, name), os.path.join(aside, name))
+        print(f"{RUNS}: moved {len(files)} file(s) to backups/{os.path.basename(aside)}")
     return 0
 
 
