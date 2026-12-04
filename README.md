@@ -166,6 +166,7 @@ The cutover from Tart (about 6 minutes of downtime) ran as admin: the old VM's `
   host/claw.sh sebastian -- openclaw memory status --agent main   # offline only: every path under /home/sebastian (acceptance cannot check it live)
   host/claw.sh sebastian -- openclaw doctor --repair        # again, until a pass has nothing left to repair
   host/claw.sh sebastian -- openclaw doctor --lint --json   # read-only; the loop ends at "ok": true with no findings
+  host/claw.sh sebastian -- openclaw gateway install --runtime-path /usr/bin/node --force   # the new version's unit (an upgrade keeps the old one); starts it; the display drop-in is a separate file and stays
   host/claw.sh sebastian -- systemctl --user start openclaw-gateway.service openclaw-listener-guard.timer
   host/claw.sh sebastian -- bash /opt/vm-claw/tests/acceptance.sh final <lan-router-ip>
   ```

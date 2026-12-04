@@ -164,6 +164,7 @@ case "$*" in
   "--user is-enabled openclaw-nightly-backup.timer") reply enabled_nightly enabled ;;
   "--user is-enabled "*) reply "enabled" "enabled" ;;
   "--user is-active openclaw-xvfb.service") reply xvfb active ;;
+  "--user show openclaw-gateway.service -p Delegate -p DelegateSubgroup") reply delegate $'Delegate=yes\nDelegateSubgroup=gateway' ;;
 esac
 reply systemctl ""
 EOF
@@ -271,11 +272,12 @@ I_REFUSE="listener guard refuses --now without --dry-run"
 I_GWLOG="gateway log dir belongs to the bot account (the guard reads it)"
 I_MEMORY="memory index paths are under this home"
 I_BROWSER="managed browser has a display (headed, not the headless fallback)"
+I_EXEC="gateway unit delegates its cgroup (agent exec isolation)"
 I_VAULT="vault remote reachable with deploy key"
 I_WA="WhatsApp linked + connected"
 I_WACLI="wacli authenticated"
 I_HARVEST="harvest health ok"
-rehearsal_items=$(printf '%s\n' "$I_ROOT" "$I_OWNER" "$I_AUDIT" "$I_UPDATE" "$I_PRIMARY" "$I_FALLBACK" "$I_FW" "$I_GUARD" "$I_REPLAY" "$I_REFUSE" "$I_GWLOG" "$I_MEMORY" "$I_BROWSER" "$I_VAULT")
+rehearsal_items=$(printf '%s\n' "$I_ROOT" "$I_OWNER" "$I_AUDIT" "$I_UPDATE" "$I_PRIMARY" "$I_FALLBACK" "$I_FW" "$I_GUARD" "$I_REPLAY" "$I_REFUSE" "$I_GWLOG" "$I_MEMORY" "$I_BROWSER" "$I_EXEC" "$I_VAULT")
 final_items=$(printf '%s\n' "$rehearsal_items" "$I_WA" "$I_WACLI" "$I_HARVEST")
 n_reh=$(printf '%s\n' "$rehearsal_items" | wc -l | tr -d ' ')
 n_fin=$(printf '%s\n' "$final_items" | wc -l | tr -d ' ')
@@ -748,6 +750,16 @@ both_ways rehearsal "$I_BROWSER" browser 'headless: true (linux-display-fallback
 fresh; export FAKE_OUT_xvfb=inactive FAKE_RC_xvfb=3; acc rehearsal "$LAN"
 check "$I_BROWSER: an inactive Xvfb unit -> FAIL, the rest PASS" only_fails "$I_BROWSER" $((n_reh - 1))
 check "  ... naming the unit and its state" out_re 'openclaw-xvfb\.service is inactive'
+
+# Agent exec isolation (2026.12): the gateway runs in a delegated `gateway` subgroup only when its unit says
+# Delegate=yes and DelegateSubgroup=gateway, which `openclaw gateway install` writes; an older unit has neither.
+fresh; acc rehearsal "$LAN"
+check "the delegation is asked of systemd" log_re '^systemctl --user show openclaw-gateway\.service -p Delegate -p DelegateSubgroup \|'
+item_with rehearsal "$I_EXEC" delegate $'Delegate=no\nDelegateSubgroup=' FAIL
+check "  ... saying how to rewrite the unit" out_re 'openclaw gateway install'
+item_with rehearsal "$I_EXEC" delegate $'Delegate=yes\nDelegateSubgroup=' FAIL
+item_with rehearsal "$I_EXEC" delegate $'Delegate=yes\nDelegateSubgroup=gateway' PASS
+both_ways rehearsal "$I_EXEC" delegate $'Delegate=no\nDelegateSubgroup='
 
 # The guard replay and the refusal, on the installed guard with the committed fixture.
 fresh; acc rehearsal "$LAN"
